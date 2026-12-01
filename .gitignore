@@ -1,0 +1,26 @@
+# Python cache
+__pycache__/
+*.py[cod]
+
+# Virtual environments
+.venv/
+venv/
+
+# IDE
+.vscode/
+.idea/
+
+# Environment variables
+.env
+
+# Generated results
+results/*.csv
+results/*.xlsx
+results/*.png
+
+# Private datasets
+data/history.csv
+
+# System files
+.DS_Store
+Thumbs.db
