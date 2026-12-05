@@ -1,4 +1,5 @@
 from __future__ import annotations
+
 import time
 from typing import Callable, Optional
 
@@ -45,12 +46,14 @@ class Benchmark:
             random_seed, (int, np.integer)
         ):
             raise TypeError("random_seed must be an integer.")
-        
+
         if random_seed < 0:
             raise ValueError("random_seed cannot be negative.")
-        
+
         if random_seed + num_runs - 1 > np.iinfo(np.uint32).max:
-            raise ValueError("Random seed range exceeds NumPy's supported seed range.")
+            raise ValueError(
+                "Random seed range exceeds NumPy's supported seed range."
+            )
 
         # Experiment configuration
         self.population_size = population_size
@@ -68,7 +71,7 @@ class Benchmark:
         self.upper_bound = upper_bound
 
         # Reproducibility
-        self.random_seed = random_seed
+        self.random_seed = int(random_seed)
 
         # Results storage
         self.results = {
@@ -76,6 +79,9 @@ class Benchmark:
             "PSO": []
         }
 
+    
+    # VALIDATION
+    # ---------------------------------------------------------
 
     @staticmethod
     def _validate_positive_integer(value, name):
@@ -87,7 +93,6 @@ class Benchmark:
 
         if value <= 0:
             raise ValueError(f"{name} must be greater than zero.")
-
 
     @staticmethod
     def _validate_algorithm_result(
@@ -101,112 +106,129 @@ class Benchmark:
         """
         Validate the output returned by an optimization algorithm.
         """
-    
+
         solution = np.asarray(solution)
-    
+
         if solution.shape != expected_shape:
             raise ValueError(
-                f"{algorithm_name} returned an invalid solution shape."
+                f"{algorithm_name} returned an invalid solution shape. "
+                f"Expected {expected_shape}, got {solution.shape}."
             )
-    
+
         if not np.issubdtype(solution.dtype, np.number):
             raise ValueError(
                 f"{algorithm_name} returned a non-numeric solution."
             )
-    
+
         if not np.all(np.isfinite(solution)):
             raise ValueError(
                 f"{algorithm_name} returned non-finite solution values."
             )
-    
+
         if not np.all(solution == np.rint(solution)):
             raise ValueError(
                 f"{algorithm_name} returned non-integer solution values."
             )
-    
+
         if isinstance(fitness, (bool, np.bool_)) or not np.isscalar(fitness):
             raise ValueError(
                 f"{algorithm_name} returned invalid fitness."
             )
-    
+
         fitness = float(fitness)
-    
+
         if not np.isfinite(fitness):
             raise ValueError(
                 f"{algorithm_name} returned non-finite fitness."
             )
-    
+
         history = np.asarray(history, dtype=float)
-    
+
         if history.shape != (max_iterations + 1,):
             raise ValueError(
                 f"{algorithm_name} returned an invalid convergence history."
             )
-    
+
         if not np.all(np.isfinite(history)):
             raise ValueError(
                 f"{algorithm_name} returned non-finite history values."
             )
-    
+
         if not np.isclose(history[-1], fitness):
             raise ValueError(
-                f"{algorithm_name} final history value does not match best fitness."
+                f"{algorithm_name} final history value "
+                "does not match best fitness."
             )
-    
+
         return solution.astype(int, copy=True), fitness
 
+    # ---------------------------------------------------------
+    # INITIAL POPULATION
+    # ---------------------------------------------------------
 
     def _generate_initial_population(self, run_index):
         """
         Generate and validate the initial population for one experiment.
+
+        The population is generated exactly once per run.
+        Both algorithms will receive independent copies of it.
         """
-    
+
         # Give each independent run a reproducible seed.
         seed = self.random_seed + run_index
-    
+
         rng = np.random.default_rng(seed)
-    
+
         # Generate the population using the injected Core function.
         population = self.population_generator(
             self.population_size,
             rng
         )
-    
+
         population = np.asarray(population)
-    
+
         # Validate population structure.
         if population.ndim != 4:
             raise ValueError(
                 "Population must have shape (P, N, 3, 3)."
             )
-    
+
         if population.shape[0] != self.population_size:
             raise ValueError(
                 "Generated population size does not match population_size."
             )
-    
+
         if population.shape[1] == 0 or population.shape[2:] != (3, 3):
             raise ValueError(
                 "Each individual must have shape (N, 3, 3)."
             )
-    
+
         if not np.issubdtype(population.dtype, np.number):
-            raise ValueError("Population must contain numeric values.")
-    
+            raise ValueError(
+                "Population must contain numeric values."
+            )
+
         if not np.all(np.isfinite(population)):
-            raise ValueError("Population contains non-finite values.")
-    
+            raise ValueError(
+                "Population contains non-finite values."
+            )
+
         if not np.all(population == np.rint(population)):
-            raise ValueError("Population must contain integer schedules.")
-    
+            raise ValueError(
+                "Population must contain integer schedules."
+            )
+
         return population.astype(int, copy=True)
 
+    # ---------------------------------------------------------
+    # ALGORITHM FACTORIES
+    # ---------------------------------------------------------
 
     def _create_moa(self):
         """
         Create a new MOA instance for one experiment.
         """
-    
+
         return MOA(
             population_size=self.population_size,
             max_iterations=self.max_iterations,
@@ -217,12 +239,11 @@ class Benchmark:
             feasibility_function=self.feasibility_function
         )
 
-
     def _create_pso(self, seed):
         """
         Create a new PSO instance for one experiment.
         """
-    
+
         return PSO(
             population_size=self.population_size,
             max_iterations=self.max_iterations,
@@ -234,10 +255,14 @@ class Benchmark:
             random_state=seed
         )
 
+    # ---------------------------------------------------------
+    # SINGLE EXPERIMENT
+    # ---------------------------------------------------------
 
     def run_single(self, run_index):
         """
         Execute MOA and PSO on the same initial population.
+
         Measure execution time and collect their results.
         """
 
@@ -250,8 +275,8 @@ class Benchmark:
             raise ValueError(
                 "run_index must be between 0 and num_runs - 1."
             )
-        
-        # 1. Generate the initial population.
+
+        # 1. Generate the initial population ONCE.
         initial_population = self._generate_initial_population(run_index)
 
         # 2. Generate a reproducible seed for this run.
@@ -263,7 +288,8 @@ class Benchmark:
 
         # 4. Run MOA.
         # MOA uses NumPy's global random generator.
-        # Save its current state so we can restore it afterward.
+        # Save and restore its state to avoid affecting external code.
+
         previous_random_state = np.random.get_state()
 
         try:
@@ -281,154 +307,188 @@ class Benchmark:
             np.random.set_state(previous_random_state)
 
         # 5. Run PSO.
+        # PSO uses its own Generator.
+
         start_time = time.perf_counter()
 
         pso_solution, pso_fitness = pso.optimize(
             initial_population.copy()
         )
 
-        # Validate MOA results.
-        moa_solution, moa_fitness = self._validate_algorithm_result(
-        moa_solution,
-        moa_fitness,
-        moa.history,
-        initial_population.shape[1:],
-        "MOA",
-        self.max_iterations
-        )
-
-        #Validate PSO results.
-        pso_solution, pso_fitness = self._validate_algorithm_result(
-        pso_solution,
-        pso_fitness,
-        pso.history,
-        initial_population.shape[1:],
-        "PSO",
-        self.max_iterations
-        )
-
         pso_time = time.perf_counter() - start_time
 
-        # 6. Collect MOA results.
+        # 6. Validate MOA results.
+        moa_solution, moa_fitness = self._validate_algorithm_result(
+            moa_solution,
+            moa_fitness,
+            moa.history,
+            initial_population.shape[1:],
+            "MOA",
+            self.max_iterations
+        )
+
+        # 7. Validate PSO results.
+        pso_solution, pso_fitness = self._validate_algorithm_result(
+            pso_solution,
+            pso_fitness,
+            pso.history,
+            initial_population.shape[1:],
+            "PSO",
+            self.max_iterations
+        )
+
+        # 8. Collect MOA results.
         moa_result = {
             "run": run_index + 1,
             "best_solution": moa_solution.copy(),
             "best_fitness": float(moa_fitness),
             "execution_time": moa_time,
-            "convergence_history": moa.history.copy()
+            "convergence_history": np.asarray(
+                moa.history, dtype=float
+            ).copy()
         }
 
-        # 7. Collect PSO results.
+        # 9. Collect PSO results.
         pso_result = {
             "run": run_index + 1,
             "best_solution": pso_solution.copy(),
             "best_fitness": float(pso_fitness),
             "execution_time": pso_time,
-            "convergence_history": pso.history.copy()
+            "convergence_history": np.asarray(
+                pso.history, dtype=float
+            ).copy()
         }
 
-        # 8. Store results.
+        # 10. Store results.
         self.results["MOA"].append(moa_result)
         self.results["PSO"].append(pso_result)
 
+        # Return independent copies.
         return {
             "MOA": {
                 **moa_result,
                 "best_solution": moa_result["best_solution"].copy(),
-                "convergence_history": moa_result["convergence_history"].copy()
+                "convergence_history": (
+                    moa_result["convergence_history"].copy()
+                )
             },
-        
+
             "PSO": {
                 **pso_result,
                 "best_solution": pso_result["best_solution"].copy(),
-                "convergence_history": pso_result["convergence_history"].copy()
+                "convergence_history": (
+                    pso_result["convergence_history"].copy()
+                )
             }
         }
 
+    # ---------------------------------------------------------
+    # MULTIPLE EXPERIMENTS
+    # ---------------------------------------------------------
 
     def run_multiple(self):
         """
         Execute multiple independent paired experiments.
-    
-        Each run compares MOA and PSO using the same
-        initial population.
+
+        Each run compares MOA and PSO using the same initial population.
         """
-    
+
         # Reset previous results before starting a new benchmark.
         self.results = {
             "MOA": [],
             "PSO": []
         }
-    
+
         for run_index in range(self.num_runs):
-        
+
             print(
                 f"Running experiment {run_index + 1}/{self.num_runs}..."
             )
-    
-            self.run_single(run_index)
-    
-        print("\nBenchmark completed successfully.")
-    
-        return self.results
 
+            self.run_single(run_index)
+
+        print("\nBenchmark completed successfully.")
+
+        return self.get_results()
+
+    # ---------------------------------------------------------
+    # RESULTS
+    # ---------------------------------------------------------
 
     def get_results(self):
         """
-        Return a copy of the benchmark results.
+        Return a deep-enough copy of the benchmark results.
+
+        NumPy arrays are copied to prevent external modifications
+        from affecting the internal benchmark results.
         """
-    
+
         return {
             algorithm: [
                 {
                     **run,
                     "best_solution": run["best_solution"].copy(),
-                    "convergence_history": run["convergence_history"].copy()
+                    "convergence_history": (
+                        run["convergence_history"].copy()
+                    )
                 }
                 for run in runs
             ]
             for algorithm, runs in self.results.items()
         }
 
-
+    # ---------------------------------------------------------
+    # ALGORITHM COMPARISON
+    # ---------------------------------------------------------
 
     def compare_algorithms(self):
         """
         Compare MOA and PSO fitness values for every run.
+
+        Lower fitness means a better solution because
+        our optimization problem is a minimization problem.
         """
-    
+
         if not self.results["MOA"] or not self.results["PSO"]:
             raise RuntimeError(
                 "Run the benchmark before comparing algorithms."
             )
-    
+
+        # Make sure both algorithms completed the same number of runs.
+        if len(self.results["MOA"]) != len(self.results["PSO"]):
+            raise RuntimeError(
+                "MOA and PSO result counts do not match."
+            )
+
         comparisons = []
-    
+
         for moa_result, pso_result in zip(
             self.results["MOA"],
             self.results["PSO"]
         ):
-    
+
             if moa_result["run"] != pso_result["run"]:
-                raise RuntimeError("Run indices do not match.")
-    
+                raise RuntimeError(
+                    "Run indices do not match."
+                )
+
             moa_fitness = moa_result["best_fitness"]
             pso_fitness = pso_result["best_fitness"]
-    
+
             if moa_fitness < pso_fitness:
                 winner = "MOA"
-    
+
             elif pso_fitness < moa_fitness:
                 winner = "PSO"
-    
+
             else:
                 winner = "Tie"
-    
+
             comparisons.append({
                 "run": moa_result["run"],
                 "MOA_fitness": moa_fitness,
                 "PSO_fitness": pso_fitness,
                 "winner": winner
             })
-    
+
         return comparisons

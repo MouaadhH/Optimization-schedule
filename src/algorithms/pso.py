@@ -5,6 +5,7 @@ from typing import Callable, Optional
 
 import numpy as np
 
+from .exceptions import InfeasibleCandidateError
 
 class InfeasibleCandidateError(ValueError):
     """Raised when a decoded candidate remains infeasible after repair."""
