@@ -16,10 +16,15 @@ def get_data():
 
 
 def generate_population(size, seed=RANDOM_SEED):
-    """Array of shape (size, N, 3, 3): feasible integer schedules."""
-    rng = np.random.default_rng(seed)
-    return np.stack(initialization.generate_population(get_data(), size, rng))
+    """Generate a population using an integer seed or an existing RNG."""
+    if isinstance(seed, np.random.Generator):
+        rng = seed
+    else:
+        rng = np.random.default_rng(seed)
 
+    return np.stack(
+        initialization.generate_population(get_data(), size, rng)
+    )
 
 def evaluate(solution):
     """Z = -G_bar - mu*Prod + lambda*Penalty (lower is better)."""
