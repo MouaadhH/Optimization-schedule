@@ -1,7 +1,7 @@
 import numpy as np
 
 from .solution import clip_solution
-from .constraints import is_feasible
+from .constraints import is_feasible, constraint_violations
 from .initialization import _build
 
 
@@ -57,5 +57,6 @@ def make_feasible(data, x, rng=None, max_tries=2000):
         x = _build(data, rng, max_tries, x=x)        # add what is missing
         if is_feasible(data, x):
             return x
-        best = x
+        if constraint_violations(data, x) < constraint_violations(data, best):
+            best = x.copy()
     return best

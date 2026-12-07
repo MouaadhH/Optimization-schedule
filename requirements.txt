@@ -1,0 +1,17 @@
+# Numerical computing
+numpy
+
+# Data manipulation
+pandas
+
+# Excel workbook support
+openpyxl
+
+# Machine Learning
+scikit-learn
+
+# Data visualization
+matplotlib
+
+# Testing
+pytest

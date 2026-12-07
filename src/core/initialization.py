@@ -56,10 +56,12 @@ def _build(data, rng, max_tries, x=None):
             for _ in range(max_tries):
                 if (x[mods, t].sum(axis=1) / n[mods, t]).sum() >= target - 1e-9:
                     break
-                m = rng.choice(mods)
                 k = rng.integers(3)
-                if _can_add(data, x, m, t, k):
-                    x[m, t, k] += 1
+                candidates = rng.permutation(mods)
+                for m in candidates:
+                    if _can_add(data, x, m, t, k):
+                        x[m, t, k] += 1
+                        break
 
     # Phase 3: guided additions until skills (C1) and productivity (C5) hold
     for _ in range(max_tries):

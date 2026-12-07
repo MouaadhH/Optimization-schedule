@@ -51,9 +51,9 @@ class PSO:
         upper_bound,
         repair_function: Optional[Callable] = None,
         feasibility_function: Optional[Callable] = None,
-        inertia_weight: float = 0.7,
-        cognitive_coefficient: float = 1.5,
-        social_coefficient: float = 1.5,
+        inertia_weight: float = 0.7, # means retain 70% of previous velocity
+        cognitive_coefficient: float = 1.5,# means weight of personal best attraction
+        social_coefficient: float = 1.5,# means weight of global best attraction
         velocity_fraction: float = 0.2,
         random_state=None,
     ):
