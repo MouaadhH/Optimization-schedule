@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import inspect
 import time
 from typing import Callable, Optional
 
@@ -78,11 +79,8 @@ class Benchmark:
             "MOA": [],
             "PSO": []
         }
-
+   
     
-    # VALIDATION
-    # ---------------------------------------------------------
-
     @staticmethod
     def _validate_positive_integer(value, name):
 
@@ -162,6 +160,43 @@ class Benchmark:
 
         return solution.astype(int, copy=True), fitness
 
+    def _create_seeded_repair(self, seed):
+        """
+        Create a repair callback with a reproducible random generator.
+    
+        If the repair function supports an 'rng' argument,
+        pass it a dedicated Generator.
+        """
+    
+        if self.repair_function is None:
+            return None
+    
+        rng = np.random.default_rng(seed)
+    
+        try:
+            parameters = inspect.signature(
+                self.repair_function
+            ).parameters
+    
+            supports_rng = (
+                "rng" in parameters
+                or any(
+                    parameter.kind == inspect.Parameter.VAR_KEYWORD
+                    for parameter in parameters.values()
+                )
+            )
+    
+        except (TypeError, ValueError):
+            supports_rng = False
+    
+        if not supports_rng:
+            return self.repair_function
+    
+        def seeded_repair(solution):
+            return self.repair_function(solution, rng=rng)
+    
+        return seeded_repair
+    
     # ---------------------------------------------------------
     # INITIAL POPULATION
     # ---------------------------------------------------------
@@ -224,33 +259,33 @@ class Benchmark:
     # ALGORITHM FACTORIES
     # ---------------------------------------------------------
 
-    def _create_moa(self):
+    def _create_moa(self, repair_function):
         """
         Create a new MOA instance for one experiment.
         """
-
+    
         return MOA(
             population_size=self.population_size,
             max_iterations=self.max_iterations,
             objective_function=self.objective_function,
             lower_bound=self.lower_bound,
             upper_bound=self.upper_bound,
-            repair_function=self.repair_function,
+            repair_function=repair_function,
             feasibility_function=self.feasibility_function
         )
 
-    def _create_pso(self, seed):
+    def _create_pso(self, seed, repair_function):
         """
         Create a new PSO instance for one experiment.
         """
-
+    
         return PSO(
             population_size=self.population_size,
             max_iterations=self.max_iterations,
             objective_function=self.objective_function,
             lower_bound=self.lower_bound,
             upper_bound=self.upper_bound,
-            repair_function=self.repair_function,
+            repair_function=repair_function,
             feasibility_function=self.feasibility_function,
             random_state=seed
         )
@@ -283,8 +318,24 @@ class Benchmark:
         seed = self.random_seed + run_index
 
         # 3. Create fresh algorithm instances.
-        moa = self._create_moa()
-        pso = self._create_pso(seed)
+        # Generate independent random streams for repair operations.
+        moa_seed, pso_seed = np.random.SeedSequence(seed).spawn(2)
+        
+        moa_repair_rng = int(
+            moa_seed.generate_state(1)[0]
+        )
+        
+        pso_repair_rng = int(
+            pso_seed.generate_state(1)[0]
+        )
+        
+        # Create independent seeded repair callbacks.
+        moa_repair = self._create_seeded_repair(moa_repair_rng)
+        pso_repair = self._create_seeded_repair(pso_repair_rng)
+        
+        # Create fresh algorithm instances.
+        moa = self._create_moa(moa_repair)
+        pso = self._create_pso(seed, pso_repair)
 
         # 4. Run MOA.
         # MOA uses NumPy's global random generator.

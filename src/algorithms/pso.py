@@ -7,9 +7,6 @@ import numpy as np
 
 from .exceptions import InfeasibleCandidateError
 
-class InfeasibleCandidateError(ValueError):
-    """Raised when a decoded candidate remains infeasible after repair."""
-
 
 class PSO:
     """Particle Swarm Optimization for bounded integer schedules.

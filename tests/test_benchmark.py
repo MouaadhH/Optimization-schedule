@@ -125,3 +125,40 @@ def test_get_results():
     assert len(results["PSO"]) == 2
 
     print("\nResult retrieval test passed!")
+
+
+    
+
+def test_seeded_repair_reproducibility():
+    def stochastic_repair(solution, rng=None):
+        noise = rng.integers(0, 10, size=solution.shape)
+        return solution + noise
+
+    benchmark = Benchmark(
+        population_size=5,
+        max_iterations=5,
+        num_runs=2,
+        objective_function=objective_function,
+        lower_bound=0,
+        upper_bound=10,
+        population_generator=population_generator,
+        repair_function=stochastic_repair,
+        random_seed=42
+    )
+
+    solution = np.zeros((2, 3, 3), dtype=int)
+
+    # Same seed -> same random repair results.
+    repair_a = benchmark._create_seeded_repair(123)
+    repair_b = benchmark._create_seeded_repair(123)
+
+    result_a = repair_a(solution.copy())
+    result_b = repair_b(solution.copy())
+
+    assert np.array_equal(result_a, result_b)
+
+    # Different seed -> different random repair results.
+    repair_c = benchmark._create_seeded_repair(456)
+    result_c = repair_c(solution.copy())
+
+    assert not np.array_equal(result_a, result_c)
